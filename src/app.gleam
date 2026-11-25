@@ -1,11 +1,13 @@
 //// Animator -- an application for program-generated drawings.
 
 import builtins
+import data.{type Library}
 import drawing
 import editor
 import errors
 import gleam/float
 import gleam/int
+import gleam/list
 import gleam/result
 import lustre
 import lustre/attribute as attr
@@ -30,8 +32,6 @@ pub const video_url = ""
 /// Set to True if you would like your video included in the course gallery.
 pub const include_video_in_gallery = False
 
-const default_code = "fn draw(shape_slider: Int) -> List(Path) {\n  [Path(Line(Point(0, 0), Point(100, 100)), 0, 10, 2)]\n}\n"
-
 /// Shape slider starts at 10 and runs over [0, 100] (see editor reference).
 const default_shape = 10
 
@@ -52,6 +52,8 @@ pub type Model {
     shape_slider: Int,
     // Animation rate: 1.0 normal, 0.0 paused, negative plays backward.
     speed: Float,
+    // Named drawings (examples + blank + user-added), persisted in localStorage.
+    library: Library,
   )
 }
 
@@ -59,6 +61,9 @@ pub type Msg {
   SetCode(String)
   SetShape(Int)
   SetSpeed(Float)
+  // Drawing library
+  SelectDrawing(String)
+  ConfirmNewDrawing(String)
 
   // Layout controls
   ToggleCode
@@ -67,18 +72,21 @@ pub type Msg {
 // ── Init ───────────────────────────────────────────────────────────────────────
 
 pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
+  let library = data.load()
+  let source = data.current_source(library)
   #(
     Model(
-      source: "",
+      source:,
       code_open: True,
       error: "",
       shape_slider: default_shape,
       speed: default_speed,
+      library:,
     ),
     // Effects that happen automatically at the start go here.
     effect.batch([
-      editor.mount(default_code, SetCode),
-      effect.from(fn(dispatch) { dispatch(SetCode(default_code)) }),
+      editor.mount(source, SetCode),
+      effect.from(fn(dispatch) { dispatch(SetCode(source)) }),
     ]),
   )
 }
@@ -115,6 +123,10 @@ fn set_speed_effect(rate: Float) -> Effect(Msg) {
   effect.from(fn(_dispatch) { render.set_speed(rate) })
 }
 
+fn persist_library(lib: Library) -> Effect(Msg) {
+  effect.from(fn(_dispatch) { data.save(lib) })
+}
+
 /// Re-evaluate the current source at shape_slider and update error + canvas.
 fn apply_drawing(
   model: Model,
@@ -135,6 +147,26 @@ fn apply_drawing(
   }
 }
 
+/// Switch the editor + canvas to `source`, remounting CodeMirror so it shows
+/// the new drawing text (mount alone does not fire SetCode).
+fn load_drawing_source(
+  model: Model,
+  library: Library,
+  source: String,
+) -> #(Model, Effect(Msg)) {
+  let model = Model(..model, library:)
+  let #(model, draw_effect) =
+    apply_drawing(model, model.shape_slider, source, True)
+  #(
+    model,
+    effect.batch([
+      persist_library(library),
+      editor.mount(source, SetCode),
+      draw_effect,
+    ]),
+  )
+}
+
 // ── Update ─────────────────────────────────────────────────────────────────────
 
 pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
@@ -143,7 +175,14 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
 
     // After each keystroke in the editor, evaluate user code and redraw (or
     // surface a parse/eval error). Restart the animation from the beginning.
-    SetCode(text) -> apply_drawing(model, model.shape_slider, text, True)
+    // Also persist the current drawing's source into the library.
+    SetCode(text) -> {
+      let library = data.update_current_source(model.library, text)
+      let model = Model(..model, library:)
+      let #(model, draw_effect) =
+        apply_drawing(model, model.shape_slider, text, True)
+      #(model, effect.batch([persist_library(library), draw_effect]))
+    }
 
     // Shape slider: re-run draw with the new value; keep the clock so a finished
     // drawing updates complete rather than restarting.
@@ -154,6 +193,38 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
       Model(..model, speed: rate),
       set_speed_effect(rate),
     )
+
+    // Drawing dropdown: switch to another saved drawing, or start the
+    // new-drawing prompt when the sentinel option is chosen.
+    SelectDrawing(value) ->
+      case value == data.new_drawing_value {
+        True -> #(
+          model,
+          effect.from(fn(dispatch) {
+            let name = data.prompt_drawing_name()
+            case name {
+              "" -> Nil
+              n -> dispatch(ConfirmNewDrawing(n))
+            }
+          }),
+        )
+        False ->
+          case data.source_of(model.library, value) {
+            Ok(source) ->
+              load_drawing_source(
+                model,
+                data.set_current(model.library, value),
+                source,
+              )
+            Error(_) -> #(model, effect.none())
+          }
+      }
+
+    ConfirmNewDrawing(name) -> {
+      let library =
+        data.add_drawing(model.library, name, data.blank_source)
+      load_drawing_source(model, library, data.blank_source)
+    }
   }
 }
 
@@ -188,6 +259,7 @@ fn view_anim(model: Model) -> Element(Msg) {
 
 fn view_controls(model: Model) -> Element(Msg) {
   html.div([attr.class("controls")], [
+    view_drawing_select(model),
     html.label([attr.class("control")], [
       html.span([attr.class("control-label")], [html.text("shape")]),
       html.input([
@@ -223,6 +295,33 @@ fn view_controls(model: Model) -> Element(Msg) {
         }),
       ]),
     ]),
+  ])
+}
+
+fn view_drawing_select(model: Model) -> Element(Msg) {
+  let drawing_options =
+    list.map(model.library.drawings, fn(d) {
+      html.option(
+        [
+          attr.value(d.name),
+          attr.selected(d.name == model.library.current),
+        ],
+        d.name,
+      )
+    })
+  let new_option =
+    html.option([attr.value(data.new_drawing_value)], "+ new drawing")
+  html.label([attr.class("control")], [
+    html.span([attr.class("control-label")], [html.text("drawing")]),
+    html.select(
+      [
+        attr.class("drawing-select"),
+        attr.attribute("data-test-id", "drawing-select"),
+        attr.value(model.library.current),
+        event.on_change(SelectDrawing),
+      ],
+      list.append(drawing_options, [new_option]),
+    ),
   ])
 }
 
