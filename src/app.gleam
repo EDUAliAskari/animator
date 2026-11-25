@@ -257,6 +257,19 @@ fn view_anim(model: Model) -> Element(Msg) {
   ])
 }
 
+/// HTML range inputs often emit whole numbers without a decimal ("-2", "2").
+/// Gleam's float.parse requires a fractional part, so fall back to int.parse.
+fn parse_speed_input(v: String) -> Result(Float, Nil) {
+  case float.parse(v) {
+    Ok(rate) -> Ok(rate)
+    Error(_) ->
+      case int.parse(v) {
+        Ok(n) -> Ok(int.to_float(n))
+        Error(_) -> Error(Nil)
+      }
+  }
+}
+
 fn view_controls(model: Model) -> Element(Msg) {
   html.div([attr.class("controls")], [
     view_drawing_select(model),
@@ -288,7 +301,7 @@ fn view_controls(model: Model) -> Element(Msg) {
         attr.value(float.to_string(model.speed)),
         attr.attribute("data-test-id", "speed-slider"),
         event.on_input(fn(v) {
-          case float.parse(v) {
+          case parse_speed_input(v) {
             Ok(rate) -> SetSpeed(rate)
             Error(_) -> SetSpeed(model.speed)
           }
