@@ -5,7 +5,6 @@ import drawing
 import editor
 import errors
 import gleam/result
-import gleam/string
 import lustre
 import lustre/attribute as attr
 import lustre/effect.{type Effect}
@@ -13,6 +12,7 @@ import lustre/element.{type Element}
 import lustre/element/html
 import lustre/event
 import parser
+import render
 import shape.{type Path}
 
 /// Your app's public address, once you've deployed it in Problem 13, such as
@@ -38,7 +38,8 @@ pub type Model {
     source: String,
     // Whether the code editor is shown.
     code_open: Bool,
-    output: String,
+    // Human-readable interpretation error, or "" when the drawing is valid.
+    error: String,
   )
 }
 
@@ -53,7 +54,7 @@ pub type Msg {
 
 pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
   #(
-    Model(source: "", code_open: True, output: ""),
+    Model(source: "", code_open: True, error: ""),
     // Effects that happen automatically at the start go here.
     effect.batch([
       editor.mount(default_code, SetCode),
@@ -74,24 +75,32 @@ fn run_source(shape_slider: Int, source: String) -> Result(List(Path), String) {
   }
 }
 
+/// Push a drawing to the canvas and restart its reveal from time zero.
+fn push_drawing(paths: List(render.RenderPath)) -> Effect(Msg) {
+  effect.from(fn(_dispatch) {
+    render.reset_clock()
+    render.set_drawing(paths)
+  })
+}
+
 // ── Update ─────────────────────────────────────────────────────────────────────
 
 pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
   case msg {
     ToggleCode -> #(Model(..model, code_open: !model.code_open), effect.none())
 
-    // After each keystroke in the editor, evaluate user code and report errors.
+    // After each keystroke in the editor, evaluate user code and redraw (or
+    // surface a parse/eval error).
     SetCode(text) ->
       case run_source(10, text) {
-        // Parsed and evaluated: show the result.
         Ok(paths) -> #(
-          Model(..model, output: string.inspect(paths), source: text),
-          effect.none(),
+          Model(..model, error: "", source: text),
+          push_drawing(render.render_paths(paths, render.default_color)),
         )
-        // Broken (parse or evaluation): show the error.
         Error(msg) -> #(
-          Model(..model, output: msg, source: text),
-          effect.none(),
+          Model(..model, error: msg, source: text),
+          // Clear the canvas so a stale drawing isn't left beside the error.
+          push_drawing([]),
         )
       }
   }
@@ -120,8 +129,16 @@ pub fn view(model: Model) -> Element(Msg) {
 fn view_anim(model: Model) -> Element(Msg) {
   html.div([attr.class("canvas-area")], [
     view_reveal_code(model),
-    html.pre([attr.class("output")], [html.text(model.output)]),
+    html.canvas([attr.id("animation-canvas"), attr.class("canvas")]),
+    view_error(model),
   ])
+}
+
+fn view_error(model: Model) -> Element(Msg) {
+  case model.error {
+    "" -> element.none()
+    msg -> html.pre([attr.class("output")], [html.text(msg)])
+  }
 }
 
 // The button that brings the code column back, overlaid on the top-left of the

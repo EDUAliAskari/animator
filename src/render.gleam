@@ -1,5 +1,6 @@
 //// Convert each shape into a list of points called a RenderPath.
 
+import gleam/list
 import shape.{type Path, type Point, Line}
 
 /// One path as canvas.mjs setDrawing consumes it (field by field): the
@@ -14,6 +15,14 @@ pub type RenderPath {
     start: Float,
     end: Float,
   )
+}
+
+/// Default stroke colour for drawings on the dark canvas background.
+pub const default_color = "#d4c5a0"
+
+/// Turn every Path from a draw function into the RenderPaths canvas.mjs draws.
+pub fn render_paths(paths: List(Path), color: String) -> List(RenderPath) {
+  list.map(paths, fn(path) { render_path(path, color) })
 }
 
 // ── The canvas (canvas.mjs) ───────────────────────────────────────────────────

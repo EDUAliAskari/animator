@@ -148,10 +148,11 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
   container-type: size;
 }
 
-/* The interpreter's List(Path) (or its error), shown as text before the
-   animation pane is built. */
+/* Parse/eval errors overlaid on the animation pane. */
 .output {
-  align-self: stretch;
+  position: absolute;
+  inset: 0;
+  z-index: 5;
   margin: 0;
   padding: 16px;
   overflow: auto;
@@ -159,6 +160,7 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
   font-size: 13px;
   line-height: 1.5;
   color: #cfe3ff;
+  background: rgba(10, 10, 20, 0.88);
   white-space: pre-wrap;
   word-break: break-word;
 }
