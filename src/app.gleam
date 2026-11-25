@@ -4,6 +4,8 @@ import builtins
 import drawing
 import editor
 import errors
+import gleam/float
+import gleam/int
 import gleam/result
 import lustre
 import lustre/attribute as attr
@@ -30,6 +32,12 @@ pub const include_video_in_gallery = False
 
 const default_code = "fn draw(shape_slider: Int) -> List(Path) {\n  [Path(Line(Point(0, 0), Point(100, 100)), 0, 10, 2)]\n}\n"
 
+/// Shape slider starts at 10 and runs over [0, 100] (see editor reference).
+const default_shape = 10
+
+/// Playback rate: 1.0 is normal speed (canvas.mjs default).
+const default_speed = 1.0
+
 // ── Model ──────────────────────────────────────────────────────────────────────
 
 pub type Model {
@@ -40,11 +48,17 @@ pub type Model {
     code_open: Bool,
     // Human-readable interpretation error, or "" when the drawing is valid.
     error: String,
+    // Value passed into draw as shape_slider, in [0, 100].
+    shape_slider: Int,
+    // Animation rate: 1.0 normal, 0.0 paused, negative plays backward.
+    speed: Float,
   )
 }
 
 pub type Msg {
   SetCode(String)
+  SetShape(Int)
+  SetSpeed(Float)
 
   // Layout controls
   ToggleCode
@@ -54,7 +68,13 @@ pub type Msg {
 
 pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
   #(
-    Model(source: "", code_open: True, error: ""),
+    Model(
+      source: "",
+      code_open: True,
+      error: "",
+      shape_slider: default_shape,
+      speed: default_speed,
+    ),
     // Effects that happen automatically at the start go here.
     effect.batch([
       editor.mount(default_code, SetCode),
@@ -75,12 +95,44 @@ fn run_source(shape_slider: Int, source: String) -> Result(List(Path), String) {
   }
 }
 
-/// Push a drawing to the canvas and restart its reveal from time zero.
-fn push_drawing(paths: List(render.RenderPath)) -> Effect(Msg) {
+/// Push paths to the canvas. When reset is True, restart the reveal from time
+/// zero (code edits); shape-slider drags keep the clock so a finished drawing
+/// updates in place.
+fn push_drawing(
+  paths: List(render.RenderPath),
+  reset: Bool,
+) -> Effect(Msg) {
   effect.from(fn(_dispatch) {
-    render.reset_clock()
+    case reset {
+      True -> render.reset_clock()
+      False -> Nil
+    }
     render.set_drawing(paths)
   })
+}
+
+fn set_speed_effect(rate: Float) -> Effect(Msg) {
+  effect.from(fn(_dispatch) { render.set_speed(rate) })
+}
+
+/// Re-evaluate the current source at shape_slider and update error + canvas.
+fn apply_drawing(
+  model: Model,
+  shape_slider: Int,
+  source: String,
+  reset: Bool,
+) -> #(Model, Effect(Msg)) {
+  case run_source(shape_slider, source) {
+    Ok(paths) -> #(
+      Model(..model, error: "", shape_slider:, source:),
+      push_drawing(render.render_paths(paths, render.default_color), reset),
+    )
+    Error(msg) -> #(
+      Model(..model, error: msg, shape_slider:, source:),
+      // Clear the canvas so a stale drawing isn't left beside the error.
+      push_drawing([], reset),
+    )
+  }
 }
 
 // ── Update ─────────────────────────────────────────────────────────────────────
@@ -90,19 +142,18 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
     ToggleCode -> #(Model(..model, code_open: !model.code_open), effect.none())
 
     // After each keystroke in the editor, evaluate user code and redraw (or
-    // surface a parse/eval error).
-    SetCode(text) ->
-      case run_source(10, text) {
-        Ok(paths) -> #(
-          Model(..model, error: "", source: text),
-          push_drawing(render.render_paths(paths, render.default_color)),
-        )
-        Error(msg) -> #(
-          Model(..model, error: msg, source: text),
-          // Clear the canvas so a stale drawing isn't left beside the error.
-          push_drawing([]),
-        )
-      }
+    // surface a parse/eval error). Restart the animation from the beginning.
+    SetCode(text) -> apply_drawing(model, model.shape_slider, text, True)
+
+    // Shape slider: re-run draw with the new value; keep the clock so a finished
+    // drawing updates complete rather than restarting.
+    SetShape(n) -> apply_drawing(model, n, model.source, False)
+
+    // Speed slider: only the playback rate changes (positive or negative).
+    SetSpeed(rate) -> #(
+      Model(..model, speed: rate),
+      set_speed_effect(rate),
+    )
   }
 }
 
@@ -129,8 +180,49 @@ pub fn view(model: Model) -> Element(Msg) {
 fn view_anim(model: Model) -> Element(Msg) {
   html.div([attr.class("canvas-area")], [
     view_reveal_code(model),
+    view_controls(model),
     html.canvas([attr.id("animation-canvas"), attr.class("canvas")]),
     view_error(model),
+  ])
+}
+
+fn view_controls(model: Model) -> Element(Msg) {
+  html.div([attr.class("controls")], [
+    html.label([attr.class("control")], [
+      html.span([attr.class("control-label")], [html.text("shape")]),
+      html.input([
+        attr.type_("range"),
+        attr.min("0"),
+        attr.max("100"),
+        attr.step("1"),
+        attr.value(int.to_string(model.shape_slider)),
+        attr.attribute("data-test-id", "shape-slider"),
+        event.on_input(fn(v) {
+          case int.parse(v) {
+            Ok(n) -> SetShape(n)
+            Error(_) -> SetShape(model.shape_slider)
+          }
+        }),
+      ]),
+    ]),
+    html.label([attr.class("control")], [
+      html.span([attr.class("control-label")], [html.text("speed")]),
+      html.input([
+        attr.type_("range"),
+        // Negative rates play the drawing backward; 1.0 is normal.
+        attr.min("-2"),
+        attr.max("2"),
+        attr.step("0.1"),
+        attr.value(float.to_string(model.speed)),
+        attr.attribute("data-test-id", "speed-slider"),
+        event.on_input(fn(v) {
+          case float.parse(v) {
+            Ok(rate) -> SetSpeed(rate)
+            Error(_) -> SetSpeed(model.speed)
+          }
+        }),
+      ]),
+    ]),
   ])
 }
 
