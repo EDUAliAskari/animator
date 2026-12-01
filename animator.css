@@ -1,0 +1,336 @@
+/* All styling for the Animator app. Its code only attaches class names. */
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; overflow: hidden; }
+
+/* ── Layout: two columns ─────────────────────────────────────────────────── */
+
+.app {
+  display: flex;
+  width: 100vw;
+  height: 100vh;
+  background: #1a1a2e;
+  color: #d4c5a0;
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+}
+
+/* Left column: the code editor. */
+.code-col {
+  width: 42%;
+  min-width: 320px;
+  max-width: 720px;
+  flex-shrink: 0;
+  display: flex;
+  border-right: 1px solid #3a3a5e;
+  background: #0f0f1e;
+}
+
+/* The code column stays in the DOM when collapsed, so CodeMirror keeps its
+   state; hiding it gives the right column the full width. */
+.app.code-hidden .code-col { display: none; }
+
+/* A small emoji button (the code pane's collapse toggle, and the playback
+   controls once they exist). */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #2a2a4a;
+  color: #d4c5a0;
+  border: 1px solid #4a4a8a;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 5px 8px;
+}
+.icon-btn:hover { background: #3a3a5e; }
+
+/* ── Code panel (left column) ───────────────────────────────────────────── */
+
+.code-panel {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background: #1a1a3e;
+  border-bottom: 1px solid #3a3a5e;
+}
+.code-title {
+  color: #e8d8b0;
+  font-family: 'Georgia', serif;
+  font-size: 16px;
+  letter-spacing: 1px;
+}
+
+/* Wrapper holding the editor. */
+.code-editor-wrap {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+}
+/* CodeMirror mount node: grows to fill the panel. */
+.code-editor {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+  background: #0d0d1a;
+}
+.code-editor .cm-editor { width: 100%; height: 100%; }
+
+/* Collapsible reference of the built-ins available to draw functions. */
+.reference {
+  margin: 8px 14px 0;
+  border: 1px solid #3a3a5e;
+  border-radius: 4px;
+  background: #0d0d1a;
+  overflow: hidden;
+}
+.reference-summary {
+  padding: 6px 12px;
+  cursor: pointer;
+  color: #b8a888;
+  font-family: monospace;
+  font-size: 12px;
+  user-select: none;
+}
+.reference-summary:hover { color: #e8d8b0; }
+.reference-body {
+  padding: 4px 12px 10px;
+  border-top: 1px solid #3a3a5e;
+}
+.reference-group { margin-top: 8px; }
+.reference-group-title {
+  color: #8a8aca;
+  font-family: monospace;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 4px;
+}
+.reference-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 1px 0;
+}
+.reference-sig {
+  color: #89ddff;
+  font-family: monospace;
+  font-size: 12px;
+  white-space: pre;
+}
+.reference-desc { color: #6a7a8a; font-size: 11px; }
+
+/* ── Animation area (right column) ──────────────────────────────────────── */
+
+.canvas-area {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0a0a14;
+  container-type: size;
+}
+
+/* Parse/eval errors overlaid on the animation pane. */
+.output {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  margin: 0;
+  padding: 16px;
+  overflow: auto;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #cfe3ff;
+  background: rgba(10, 10, 20, 0.88);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+/* Leave room for the reveal button, which only overlays this pane while the
+   code column is hidden. */
+.app.code-hidden .output { padding-top: 48px; }
+
+/* Button that reveals the code column again when it is hidden. */
+.reveal-code {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 10;
+}
+
+/* Shape + speed sliders overlaid on the animation pane. */
+.controls {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 18px;
+  padding: 8px 14px;
+  background: rgba(15, 15, 30, 0.85);
+  border: 1px solid #3a3a5e;
+  border-radius: 6px;
+}
+.control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #b8a888;
+  font-size: 12px;
+}
+.control-label {
+  min-width: 3.5em;
+  text-transform: lowercase;
+  letter-spacing: 0.04em;
+}
+.control input[type="range"] {
+  width: 140px;
+  accent-color: #8a8aca;
+  cursor: pointer;
+}
+.drawing-select {
+  min-width: 140px;
+  max-width: 200px;
+  padding: 4px 8px;
+  background: #1a1a3e;
+  color: #d4c5a0;
+  border: 1px solid #4a4a8a;
+  border-radius: 4px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.drawing-select:hover { border-color: #6a6aaa; }
+
+/* Stage: centred square holding the drawing canvas and notes overlay. */
+.stage {
+  position: relative;
+  width: min(100cqw, 100cqh);
+  height: min(100cqw, 100cqh);
+  flex-shrink: 0;
+}
+
+/* A centred square that fits the (possibly non-square) animation area. Give your
+   <canvas> this class, so that drawings aren't stretched. */
+.canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ── Journal notes layer (Phase 3 extension) ─────────────────────────────── */
+
+.notes-toolbar {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: rgba(15, 15, 30, 0.85);
+  border: 1px solid #3a3a5e;
+  border-radius: 6px;
+}
+.notes-toolbar-label {
+  color: #8a8aca;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: lowercase;
+  margin-right: 4px;
+}
+.notes-tool.active {
+  background: #4a4a8a;
+  border-color: #8a8aca;
+  color: #fff;
+}
+.notes-tool:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.notes-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.notes-layer.snap-on {
+  background-image:
+    linear-gradient(to right, rgba(138, 138, 202, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(138, 138, 202, 0.08) 1px, transparent 1px);
+  background-size: 4% 4%;
+}
+
+.note-box {
+  position: absolute;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 12%;
+  min-height: 10%;
+  background: rgba(26, 26, 50, 0.82);
+  border: 1px solid #5a5a9a;
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+.note-box.selected {
+  border-color: #c4b48a;
+  box-shadow: 0 0 0 1px #c4b48a, 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+.note-drag {
+  flex: 0 0 auto;
+  cursor: grab;
+  user-select: none;
+  text-align: center;
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: #8a8aca;
+  background: rgba(20, 20, 40, 0.9);
+  padding: 2px 0;
+  border-bottom: 1px solid #3a3a5e;
+}
+.note-box.selected .note-drag { color: #d4c5a0; }
+.canvas-area.dragging-note {
+  cursor: grabbing;
+  user-select: none;
+}
+.canvas-area.dragging-note .note-drag { cursor: grabbing; }
+
+.note-text {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  resize: none;
+  border: 0;
+  outline: none;
+  padding: 6px 8px;
+  background: transparent;
+  color: #e8d8b0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
