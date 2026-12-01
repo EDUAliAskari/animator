@@ -506,26 +506,28 @@ fn view_controls(model: Model) -> Element(Msg) {
     ]),
     html.label([attr.class("control")], [
       html.span([attr.class("control-label")], [html.text("speed")]),
-      html.input([
-        attr.type_("range"),
-        // Negative rates play the drawing backward; 1.0 is normal.
-        attr.min("-2"),
-        attr.max("2"),
-        attr.step("0.1"),
-        attr.value(float.to_string(model.speed)),
-        // Always mark the speed control; add speed-reverse when playing backward
-        // so CSS can tint the thumb and show a muted red negative zone.
-        attr.class(case model.speed <. 0.0 {
-          True -> "speed-slider speed-reverse"
-          False -> "speed-slider"
-        }),
-        attr.attribute("data-test-id", "speed-slider"),
-        event.on_input(fn(v) {
-          case parse_speed_input(v) {
-            Ok(rate) -> SetSpeed(rate)
-            Error(_) -> SetSpeed(model.speed)
-          }
-        }),
+      // Wrapper holds the subtle negative-half wash; the range itself keeps the
+      // browser's normal filled track to the left of the thumb (accent-color).
+      html.span([attr.class("speed-wrap")], [
+        html.input([
+          attr.type_("range"),
+          // Negative rates play the drawing backward; 1.0 is normal.
+          attr.min("-2"),
+          attr.max("2"),
+          attr.step("0.1"),
+          attr.value(float.to_string(model.speed)),
+          attr.class(case model.speed <. 0.0 {
+            True -> "speed-slider speed-reverse"
+            False -> "speed-slider"
+          }),
+          attr.attribute("data-test-id", "speed-slider"),
+          event.on_input(fn(v) {
+            case parse_speed_input(v) {
+              Ok(rate) -> SetSpeed(rate)
+              Error(_) -> SetSpeed(model.speed)
+            }
+          }),
+        ]),
       ]),
     ]),
   ])
