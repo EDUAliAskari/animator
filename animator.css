@@ -222,10 +222,115 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
 }
 .drawing-select:hover { border-color: #6a6aaa; }
 
+/* Stage: centred square holding the drawing canvas and notes overlay. */
+.stage {
+  position: relative;
+  width: min(100cqw, 100cqh);
+  height: min(100cqw, 100cqh);
+  flex-shrink: 0;
+}
+
 /* A centred square that fits the (possibly non-square) animation area. Give your
    <canvas> this class, so that drawings aren't stretched. */
 .canvas {
-  width: min(100cqw, 100cqh);
-  height: min(100cqw, 100cqh);
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ── Journal notes layer (Phase 3 extension) ─────────────────────────────── */
+
+.notes-toolbar {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: rgba(15, 15, 30, 0.85);
+  border: 1px solid #3a3a5e;
+  border-radius: 6px;
+}
+.notes-toolbar-label {
+  color: #8a8aca;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: lowercase;
+  margin-right: 4px;
+}
+.notes-tool.active {
+  background: #4a4a8a;
+  border-color: #8a8aca;
+  color: #fff;
+}
+.notes-tool:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.notes-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.notes-layer.snap-on {
+  background-image:
+    linear-gradient(to right, rgba(138, 138, 202, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(138, 138, 202, 0.08) 1px, transparent 1px);
+  background-size: 4% 4%;
+}
+
+.note-box {
+  position: absolute;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 12%;
+  min-height: 10%;
+  background: rgba(26, 26, 50, 0.82);
+  border: 1px solid #5a5a9a;
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+.note-box.selected {
+  border-color: #c4b48a;
+  box-shadow: 0 0 0 1px #c4b48a, 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+.note-drag {
+  flex: 0 0 auto;
+  cursor: grab;
+  user-select: none;
+  text-align: center;
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: #8a8aca;
+  background: rgba(20, 20, 40, 0.9);
+  padding: 2px 0;
+  border-bottom: 1px solid #3a3a5e;
+}
+.note-box.selected .note-drag { color: #d4c5a0; }
+.canvas-area.dragging-note {
+  cursor: grabbing;
+  user-select: none;
+}
+.canvas-area.dragging-note .note-drag { cursor: grabbing; }
+
+.note-text {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  resize: none;
+  border: 0;
+  outline: none;
+  padding: 6px 8px;
+  background: transparent;
+  color: #e8d8b0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 13px;
+  line-height: 1.35;
 }
 

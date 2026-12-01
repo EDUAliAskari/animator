@@ -1,13 +1,15 @@
 //// Animator -- an application for program-generated drawings.
 
 import builtins
-import data.{type Library}
+import data.{type Library, type NoteBox, NoteBox}
 import drawing
 import editor
 import errors
+import gleam/dynamic/decode
 import gleam/float
 import gleam/int
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import lustre
 import lustre/attribute as attr
@@ -40,6 +42,10 @@ const default_speed = 1.0
 
 // ── Model ──────────────────────────────────────────────────────────────────────
 
+pub type DragState {
+  DragState(note_id: String, offset_x: Float, offset_y: Float)
+}
+
 pub type Model {
   Model(
     // The code in the editor.
@@ -54,6 +60,12 @@ pub type Model {
     speed: Float,
     // Named drawings (examples + blank + user-added), persisted in localStorage.
     library: Library,
+    // Selected note box id on the notes layer, if any.
+    selected_note: Option(String),
+    // Active drag of a note box, if any.
+    drag: Option(DragState),
+    // Round note positions to the journal grid while dragging.
+    snap_to_grid: Bool,
   )
 }
 
@@ -64,6 +76,19 @@ pub type Msg {
   // Drawing library
   SelectDrawing(String)
   ConfirmNewDrawing(String)
+  ConfirmNewFolder(String, String)
+
+  // Journal notes layer
+  AddNote
+  SelectNote(String)
+  UpdateNoteText(String, String)
+  ToggleNoteBold
+  ToggleNoteItalic
+  ToggleSnap
+  DeleteSelectedNote
+  StartDragNote(String, Float, Float)
+  DragPointer(Float, Float)
+  EndDrag
 
   // Layout controls
   ToggleCode
@@ -82,6 +107,9 @@ pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
       shape_slider: default_shape,
       speed: default_speed,
       library:,
+      selected_note: None,
+      drag: None,
+      snap_to_grid: False,
     ),
     // Effects that happen automatically at the start go here.
     effect.batch([
@@ -154,7 +182,8 @@ fn load_drawing_source(
   library: Library,
   source: String,
 ) -> #(Model, Effect(Msg)) {
-  let model = Model(..model, library:)
+  let model =
+    Model(..model, library:, selected_note: None, drag: None)
   let #(model, draw_effect) =
     apply_drawing(model, model.shape_slider, source, True)
   #(
@@ -165,6 +194,13 @@ fn load_drawing_source(
       draw_effect,
     ]),
   )
+}
+
+fn with_notes(
+  model: Model,
+  library: Library,
+) -> #(Model, Effect(Msg)) {
+  #(Model(..model, library:), persist_library(library))
 }
 
 // ── Update ─────────────────────────────────────────────────────────────────────
@@ -195,10 +231,10 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
     )
 
     // Drawing dropdown: switch to another saved drawing, or start the
-    // new-drawing prompt when the sentinel option is chosen.
+    // new-drawing / new-folder prompts when a sentinel option is chosen.
     SelectDrawing(value) ->
-      case value == data.new_drawing_value {
-        True -> #(
+      case value {
+        v if v == data.new_drawing_value -> #(
           model,
           effect.from(fn(dispatch) {
             let name = data.prompt_drawing_name()
@@ -208,12 +244,28 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
             }
           }),
         )
-        False ->
-          case data.source_of(model.library, value) {
+        v if v == data.new_folder_value -> #(
+          model,
+          effect.from(fn(dispatch) {
+            let folder = data.prompt_folder_path()
+            case folder {
+              "" -> Nil
+              path -> {
+                let name = data.prompt_drawing_name()
+                case name {
+                  "" -> Nil
+                  n -> dispatch(ConfirmNewFolder(path, n))
+                }
+              }
+            }
+          }),
+        )
+        name ->
+          case data.source_of(model.library, name) {
             Ok(source) ->
               load_drawing_source(
                 model,
-                data.set_current(model.library, value),
+                data.set_current(model.library, name),
                 source,
               )
             Error(_) -> #(model, effect.none())
@@ -221,10 +273,127 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
       }
 
     ConfirmNewDrawing(name) -> {
+      let folder = data.current_folder(model.library)
       let library =
-        data.add_drawing(model.library, name, data.blank_source)
+        data.add_drawing(model.library, name, data.blank_source, folder)
       load_drawing_source(model, library, data.blank_source)
     }
+
+    ConfirmNewFolder(folder, name) -> {
+      let library =
+        data.add_drawing(model.library, name, data.blank_source, folder)
+      load_drawing_source(model, library, data.blank_source)
+    }
+
+    AddNote -> {
+      let note = data.new_note_at(8.0, 8.0)
+      let library =
+        data.update_current_notes(model.library, [
+          note,
+          ..data.current_notes(model.library)
+        ])
+      let #(model, effect) = with_notes(model, library)
+      #(Model(..model, selected_note: Some(note.id)), effect)
+    }
+
+    SelectNote(id) -> #(Model(..model, selected_note: Some(id)), effect.none())
+
+    UpdateNoteText(id, text) -> {
+      let library =
+        data.map_current_note(model.library, id, fn(n) {
+          NoteBox(..n, text:)
+        })
+      with_notes(model, library)
+    }
+
+    ToggleNoteBold ->
+      case model.selected_note {
+        None -> #(model, effect.none())
+        Some(id) -> {
+          let library =
+            data.map_current_note(model.library, id, fn(n) {
+              NoteBox(..n, bold: !n.bold)
+            })
+          with_notes(model, library)
+        }
+      }
+
+    ToggleNoteItalic ->
+      case model.selected_note {
+        None -> #(model, effect.none())
+        Some(id) -> {
+          let library =
+            data.map_current_note(model.library, id, fn(n) {
+              NoteBox(..n, italic: !n.italic)
+            })
+          with_notes(model, library)
+        }
+      }
+
+    ToggleSnap -> #(
+      Model(..model, snap_to_grid: !model.snap_to_grid),
+      effect.none(),
+    )
+
+    DeleteSelectedNote ->
+      case model.selected_note {
+        None -> #(model, effect.none())
+        Some(id) -> {
+          let notes =
+            list.filter(data.current_notes(model.library), fn(n) {
+              n.id != id
+            })
+          let library = data.update_current_notes(model.library, notes)
+          let #(model, effect) = with_notes(model, library)
+          #(Model(..model, selected_note: None, drag: None), effect)
+        }
+      }
+
+    StartDragNote(id, client_x, client_y) -> {
+      let #(px, py) = data.pointer_percent(client_x, client_y)
+      case
+        list.find(data.current_notes(model.library), fn(n) { n.id == id })
+      {
+        Error(_) -> #(model, effect.none())
+        Ok(note) -> #(
+          Model(
+            ..model,
+            selected_note: Some(id),
+            drag: Some(DragState(
+              note_id: id,
+              offset_x: px -. note.x,
+              offset_y: py -. note.y,
+            )),
+          ),
+          effect.none(),
+        )
+      }
+    }
+
+    DragPointer(client_x, client_y) ->
+      case model.drag {
+        None -> #(model, effect.none())
+        Some(DragState(note_id:, offset_x:, offset_y:)) -> {
+          let #(px, py) = data.pointer_percent(client_x, client_y)
+          let raw_x = px -. offset_x
+          let raw_y = py -. offset_y
+          let #(x, y) = case model.snap_to_grid {
+            True -> #(data.snap_coord(raw_x), data.snap_coord(raw_y))
+            False -> #(raw_x, raw_y)
+          }
+          let library =
+            data.map_current_note(model.library, note_id, fn(n) {
+              NoteBox(..n, x:, y:)
+            })
+          with_notes(model, library)
+        }
+      }
+
+    EndDrag ->
+      case model.drag {
+        None -> #(model, effect.none())
+        Some(_) -> #(Model(..model, drag: None), persist_library(model.library))
+      }
   }
 }
 
@@ -249,10 +418,22 @@ pub fn view(model: Model) -> Element(Msg) {
 }
 
 fn view_anim(model: Model) -> Element(Msg) {
-  html.div([attr.class("canvas-area")], [
+  let area_attrs = case model.drag {
+    None -> [attr.class("canvas-area")]
+    Some(_) -> [
+      attr.class("canvas-area dragging-note"),
+      on_pointer_move(DragPointer),
+      on_pointer_up(EndDrag),
+    ]
+  }
+  html.div(area_attrs, [
     view_reveal_code(model),
+    view_notes_toolbar(model),
     view_controls(model),
-    html.canvas([attr.id("animation-canvas"), attr.class("canvas")]),
+    html.div([attr.class("stage")], [
+      html.canvas([attr.id("animation-canvas"), attr.class("canvas")]),
+      view_notes_layer(model),
+    ]),
     view_error(model),
   ])
 }
@@ -312,18 +493,24 @@ fn view_controls(model: Model) -> Element(Msg) {
 }
 
 fn view_drawing_select(model: Model) -> Element(Msg) {
-  let drawing_options =
-    list.map(model.library.drawings, fn(d) {
-      html.option(
-        [
-          attr.value(d.name),
-          attr.selected(d.name == model.library.current),
-        ],
-        d.name,
-      )
+  let groups =
+    list.map(data.folder_paths(model.library), fn(folder) {
+      let options =
+        list.map(data.drawings_in_folder(model.library, folder), fn(d) {
+          html.option(
+            [
+              attr.value(d.name),
+              attr.selected(d.name == model.library.current),
+            ],
+            d.name,
+          )
+        })
+      html.optgroup([attr.attribute("label", data.folder_label(folder))], options)
     })
-  let new_option =
-    html.option([attr.value(data.new_drawing_value)], "+ new drawing")
+  let action_options = [
+    html.option([attr.value(data.new_drawing_value)], "+ new drawing"),
+    html.option([attr.value(data.new_folder_value)], "+ new folder"),
+  ]
   html.label([attr.class("control")], [
     html.span([attr.class("control-label")], [html.text("drawing")]),
     html.select(
@@ -333,9 +520,174 @@ fn view_drawing_select(model: Model) -> Element(Msg) {
         attr.value(model.library.current),
         event.on_change(SelectDrawing),
       ],
-      list.append(drawing_options, [new_option]),
+      list.append(groups, action_options),
     ),
   ])
+}
+
+fn view_notes_toolbar(model: Model) -> Element(Msg) {
+  let snap_class = case model.snap_to_grid {
+    True -> "icon-btn notes-tool active"
+    False -> "icon-btn notes-tool"
+  }
+  let has_selection = option.is_some(model.selected_note)
+  html.div([attr.class("notes-toolbar")], [
+    html.span([attr.class("notes-toolbar-label")], [html.text("notes")]),
+    html.button(
+      [
+        attr.class("icon-btn notes-tool"),
+        attr.attribute("title", "Add note"),
+        event.on_click(AddNote),
+      ],
+      [html.text("+")],
+    ),
+    html.button(
+      [
+        attr.class(case selected_note_flag(model, fn(n) { n.bold }) {
+          True -> "icon-btn notes-tool active"
+          False -> "icon-btn notes-tool"
+        }),
+        attr.attribute("title", "Bold"),
+        attr.disabled(!has_selection),
+        event.on_click(ToggleNoteBold),
+      ],
+      [html.text("B")],
+    ),
+    html.button(
+      [
+        attr.class(case selected_note_flag(model, fn(n) { n.italic }) {
+          True -> "icon-btn notes-tool active"
+          False -> "icon-btn notes-tool"
+        }),
+        attr.attribute("title", "Italic"),
+        attr.disabled(!has_selection),
+        event.on_click(ToggleNoteItalic),
+      ],
+      [html.text("I")],
+    ),
+    html.button(
+      [
+        attr.class(snap_class),
+        attr.attribute("title", "Snap to grid"),
+        event.on_click(ToggleSnap),
+      ],
+      [html.text("#")],
+    ),
+    html.button(
+      [
+        attr.class("icon-btn notes-tool"),
+        attr.attribute("title", "Delete selected note"),
+        attr.disabled(!has_selection),
+        event.on_click(DeleteSelectedNote),
+      ],
+      [html.text("×")],
+    ),
+  ])
+}
+
+fn selected_note_flag(model: Model, flag: fn(NoteBox) -> Bool) -> Bool {
+  case model.selected_note {
+    None -> False
+    Some(id) ->
+      case list.find(data.current_notes(model.library), fn(n) { n.id == id }) {
+        Ok(n) -> flag(n)
+        Error(_) -> False
+      }
+  }
+}
+
+fn view_notes_layer(model: Model) -> Element(Msg) {
+  let layer_class = case model.snap_to_grid {
+    True -> "notes-layer snap-on"
+    False -> "notes-layer"
+  }
+  html.div(
+    [attr.class(layer_class)],
+    list.map(data.current_notes(model.library), fn(note) {
+      view_note_box(model, note)
+    }),
+  )
+}
+
+fn view_note_box(model: Model, note: NoteBox) -> Element(Msg) {
+  let selected = case model.selected_note {
+    Some(id) if id == note.id -> True
+    _ -> False
+  }
+  let box_class = case selected {
+    True -> "note-box selected"
+    False -> "note-box"
+  }
+  let weight = case note.bold {
+    True -> "700"
+    False -> "400"
+  }
+  let style = case note.italic {
+    True -> "italic"
+    False -> "normal"
+  }
+  html.div(
+    [
+      attr.class(box_class),
+      attr.styles([
+        #("left", pct(note.x)),
+        #("top", pct(note.y)),
+        #("width", pct(note.w)),
+        #("height", pct(note.h)),
+      ]),
+      event.on_click(SelectNote(note.id)),
+    ],
+    [
+      html.div(
+        [
+          attr.class("note-drag"),
+          attr.attribute("title", "Drag note"),
+          on_pointer_down(fn(x, y) { StartDragNote(note.id, x, y) }),
+        ],
+        [html.text("⋮⋮")],
+      ),
+      html.textarea(
+        [
+          attr.class("note-text"),
+          attr.styles([#("font-weight", weight), #("font-style", style)]),
+          attr.attribute("spellcheck", "true"),
+          event.on_input(fn(text) { UpdateNoteText(note.id, text) }),
+          event.on_focus(SelectNote(note.id)),
+        ],
+        note.text,
+      ),
+    ],
+  )
+}
+
+fn pct(value: Float) -> String {
+  float.to_string(value) <> "%"
+}
+
+fn decode_client_number() -> decode.Decoder(Float) {
+  decode.one_of(decode.float, or: [decode.map(decode.int, int.to_float)])
+}
+
+fn on_pointer_down(make: fn(Float, Float) -> Msg) -> attr.Attribute(Msg) {
+  event.on("pointerdown", {
+    use x <- decode.field("clientX", decode_client_number())
+    use y <- decode.field("clientY", decode_client_number())
+    decode.success(make(x, y))
+  })
+  |> event.prevent_default()
+  |> event.stop_propagation()
+}
+
+fn on_pointer_move(make: fn(Float, Float) -> Msg) -> attr.Attribute(Msg) {
+  event.on("pointermove", {
+    use x <- decode.field("clientX", decode_client_number())
+    use y <- decode.field("clientY", decode_client_number())
+    decode.success(make(x, y))
+  })
+}
+
+fn on_pointer_up(msg: Msg) -> attr.Attribute(Msg) {
+  event.on("pointerup", decode.success(msg))
 }
 
 fn view_error(model: Model) -> Element(Msg) {
