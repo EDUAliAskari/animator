@@ -513,6 +513,12 @@ fn view_controls(model: Model) -> Element(Msg) {
         attr.max("2"),
         attr.step("0.1"),
         attr.value(float.to_string(model.speed)),
+        // Always mark the speed control; add speed-reverse when playing backward
+        // so CSS can tint the thumb and show a muted red negative zone.
+        attr.class(case model.speed <. 0.0 {
+          True -> "speed-slider speed-reverse"
+          False -> "speed-slider"
+        }),
         attr.attribute("data-test-id", "speed-slider"),
         event.on_input(fn(v) {
           case parse_speed_input(v) {
