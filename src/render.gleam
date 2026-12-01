@@ -42,6 +42,11 @@ pub fn set_drawing(paths: List(RenderPath)) -> Nil
 @external(javascript, "./canvas.mjs", "setSpeed")
 pub fn set_speed(rate: Float) -> Nil
 
+/// When True, the animation restarts automatically after it finishes (and
+/// restarts from the end when playing backward).
+@external(javascript, "./canvas.mjs", "setCycle")
+pub fn set_cycle(cycle: Bool) -> Nil
+
 /// Jump the animation back to its start, where the canvas is empty.
 @external(javascript, "./canvas.mjs", "resetClock")
 pub fn reset_clock() -> Nil

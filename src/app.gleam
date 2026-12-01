@@ -58,6 +58,8 @@ pub type Model {
     shape_slider: Int,
     // Animation rate: 1.0 normal, 0.0 paused, negative plays backward.
     speed: Float,
+    // When True, restart the animation when it finishes (loop).
+    cycle: Bool,
     // Named drawings (examples + blank + user-added), persisted in localStorage.
     library: Library,
     // Selected note box id on the notes layer, if any.
@@ -73,6 +75,7 @@ pub type Msg {
   SetCode(String)
   SetShape(Int)
   SetSpeed(Float)
+  SetCycle(Bool)
   // Drawing library
   SelectDrawing(String)
   ConfirmNewDrawing(String)
@@ -106,6 +109,7 @@ pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
       error: "",
       shape_slider: default_shape,
       speed: default_speed,
+      cycle: False,
       library:,
       selected_note: None,
       drag: None,
@@ -149,6 +153,10 @@ fn push_drawing(
 
 fn set_speed_effect(rate: Float) -> Effect(Msg) {
   effect.from(fn(_dispatch) { render.set_speed(rate) })
+}
+
+fn set_cycle_effect(cycle: Bool) -> Effect(Msg) {
+  effect.from(fn(_dispatch) { render.set_cycle(cycle) })
 }
 
 fn persist_library(lib: Library) -> Effect(Msg) {
@@ -228,6 +236,11 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
     SetSpeed(rate) -> #(
       Model(..model, speed: rate),
       set_speed_effect(rate),
+    )
+
+    SetCycle(cycle) -> #(
+      Model(..model, cycle:),
+      set_cycle_effect(cycle),
     )
 
     // Drawing dropdown: switch to another saved drawing, or start the
@@ -506,31 +519,67 @@ fn view_controls(model: Model) -> Element(Msg) {
     ]),
     html.label([attr.class("control")], [
       html.span([attr.class("control-label")], [html.text("speed")]),
-      // Wrapper holds the subtle negative-half wash; the range itself keeps the
-      // browser's normal filled track to the left of the thumb (accent-color).
-      html.span([attr.class("speed-wrap")], [
-        html.input([
-          attr.type_("range"),
-          // Negative rates play the drawing backward; 1.0 is normal.
-          attr.min("-2"),
-          attr.max("2"),
-          attr.step("0.1"),
-          attr.value(float.to_string(model.speed)),
-          attr.class(case model.speed <. 0.0 {
-            True -> "speed-slider speed-reverse"
-            False -> "speed-slider"
-          }),
-          attr.attribute("data-test-id", "speed-slider"),
-          event.on_input(fn(v) {
-            case parse_speed_input(v) {
-              Ok(rate) -> SetSpeed(rate)
-              Error(_) -> SetSpeed(model.speed)
-            }
-          }),
-        ]),
+      view_speed_slider(model),
+    ]),
+    html.label([attr.class("control cycle-control")], [
+      html.input([
+        attr.type_("checkbox"),
+        attr.checked(model.cycle),
+        attr.attribute("data-test-id", "cycle-checkbox"),
+        event.on_check(SetCycle),
       ]),
+      html.span([attr.class("control-label")], [html.text("cycle")]),
     ]),
   ])
+}
+
+/// Explicit track + fill layers behind a transparent-track range input so the
+/// progress fill left of the thumb is always visible (not browser-dependent).
+fn view_speed_slider(model: Model) -> Element(Msg) {
+  let wrap_class = case model.speed <. 0.0 {
+    True -> "speed-wrap speed-reverse"
+    False -> "speed-wrap"
+  }
+  html.span(
+    [
+      attr.class(wrap_class),
+      attr.styles([#("--speed-pct", speed_fill_pct(model.speed))]),
+    ],
+    [
+      html.span([attr.class("speed-track")], []),
+      html.span([attr.class("speed-neg")], []),
+      html.span([attr.class("speed-fill")], []),
+      html.input([
+        attr.type_("range"),
+        attr.min("-2"),
+        attr.max("2"),
+        attr.step("0.1"),
+        attr.value(float.to_string(model.speed)),
+        attr.class("speed-slider"),
+        attr.attribute("data-test-id", "speed-slider"),
+        event.on_input(fn(v) {
+          case parse_speed_input(v) {
+            Ok(rate) -> SetSpeed(rate)
+            Error(_) -> SetSpeed(model.speed)
+          }
+        }),
+      ]),
+    ],
+  )
+}
+
+/// Map speed in [-2, 2] to 0%–100% for the custom fill width.
+fn speed_fill_pct(speed: Float) -> String {
+  let pct = { speed +. 2.0 } /. 4.0 *. 100.0
+  let pct = case pct <. 0.0 {
+    True -> 0.0
+    False ->
+      case pct >. 100.0 {
+        True -> 100.0
+        False -> pct
+      }
+  }
+  float.to_string(pct) <> "%"
 }
 
 fn view_drawing_select(model: Model) -> Element(Msg) {

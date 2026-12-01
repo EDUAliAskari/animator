@@ -19,6 +19,8 @@ let clock = 0; // the drawing's time, in tenths of a second, in [0, endClock]
 let lastTs = 0;
 let running = false;
 let framesWithoutCanvas = 0;
+// When true, hitting the end (or start, in reverse) jumps back so the drawing loops.
+let cycle = false;
 
 const TENTHS_PER_SECOND = 10;
 // How many frames (about 10 seconds' worth) to wait for the canvas to appear
@@ -70,6 +72,10 @@ export function setSpeed(r) {
   rate = r;
 }
 
+export function setCycle(c) {
+  cycle = !!c;
+}
+
 // Jump the animation back to the start (empty canvas).
 export function resetClock() {
   clock = 0;
@@ -80,12 +86,20 @@ function frame(ts) {
   const dt = Math.min((ts - lastTs) / 1000, 0.1);
   lastTs = ts;
   // The clock runs forward, each path drawing in over its window and then
-  // staying; there is no loop back to an empty canvas. It is bounded at both
-  // ends: reverse rewinds only as far as the start (0), and forward stops the
-  // instant the last path has fully drawn (endClock), so time never runs on past
-  // a finished drawing.
+  // staying. Without cycle it stops at the ends; with cycle it loops.
   clock += dt * rate * TENTHS_PER_SECOND;
-  clock = clamp(clock, 0, drawing.endClock);
+  const end = drawing?.endClock ?? Infinity;
+  if (cycle && Number.isFinite(end) && end > 0) {
+    if (rate > 0 && clock >= end) {
+      clock = 0;
+    } else if (rate < 0 && clock <= 0) {
+      clock = end;
+    } else {
+      clock = clamp(clock, 0, end);
+    }
+  } else {
+    clock = clamp(clock, 0, end);
+  }
   render();
   requestAnimationFrame(frame);
 }

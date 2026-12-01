@@ -233,39 +233,111 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
 }
 
 /*
- * Keep the browser's normal range progress fill (left of thumb). Only recolor
- * via accent-color when reversing. A wash behind the track marks −2…0.
+ * Custom speed track: empty track + muted red negative half + explicit fill
+ * bar to the left of the thumb (--speed-pct). Input track is transparent.
  */
 .speed-wrap {
   position: relative;
-  display: inline-flex;
-  align-items: center;
+  display: inline-block;
   width: 140px;
   height: 18px;
+  vertical-align: middle;
+  --speed-pct: 75%;
+  --speed-fill: #8a8aca;
+  --speed-thumb-border: #6a6aaa;
 }
-.speed-wrap::before {
-  content: "";
+.speed-wrap.speed-reverse {
+  --speed-fill: #c45c5c;
+  --speed-thumb-border: #e08888;
+}
+.speed-track {
   position: absolute;
   left: 0;
+  right: 0;
   top: 50%;
+  height: 6px;
+  transform: translateY(-50%);
+  border-radius: 3px;
+  border: 1px solid #3a3a5e;
+  background: #2a2a4a;
+  z-index: 0;
+  pointer-events: none;
+}
+.speed-neg {
+  position: absolute;
+  left: 0;
   width: 50%;
+  top: 50%;
   height: 6px;
   transform: translateY(-50%);
   border-radius: 3px 0 0 3px;
   background: rgba(180, 70, 70, 0.28);
+  z-index: 1;
   pointer-events: none;
-  z-index: 0;
+}
+.speed-fill {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 6px;
+  width: var(--speed-pct);
+  max-width: 100%;
+  transform: translateY(-50%);
+  border-radius: 3px;
+  background: var(--speed-fill);
+  z-index: 2;
+  pointer-events: none;
 }
 .control input.speed-slider[type="range"] {
-  position: relative;
-  z-index: 1;
+  position: absolute;
+  left: 0;
+  top: 0;
   width: 100%;
+  height: 100%;
   margin: 0;
+  padding: 0;
   cursor: pointer;
-  accent-color: #8a8aca;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  z-index: 3;
 }
-.control input.speed-slider.speed-reverse[type="range"] {
-  accent-color: #c45c5c;
+.control input.speed-slider[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  background: transparent;
+  border: none;
+}
+.control input.speed-slider[type="range"]::-moz-range-track {
+  height: 6px;
+  background: transparent;
+  border: none;
+}
+.control input.speed-slider[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -4px;
+  border-radius: 50%;
+  border: 1px solid var(--speed-thumb-border);
+  background: var(--speed-fill);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+.control input.speed-slider[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid var(--speed-thumb-border);
+  background: var(--speed-fill);
+  cursor: pointer;
+}
+.cycle-control {
+  gap: 6px;
+}
+.cycle-control input[type="checkbox"] {
+  accent-color: #8a8aca;
+  cursor: pointer;
 }
 .drawing-select {
   min-width: 140px;
