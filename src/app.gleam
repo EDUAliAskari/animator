@@ -407,13 +407,45 @@ pub fn view(model: Model) -> Element(Msg) {
     True -> "app"
     False -> "app code-hidden"
   }
-  // The code column still exists even when hidden (CSS collapses it) so the
-  // mounted CodeMirror editor keeps its state across show/hide.
+  // Top bar holds "draw code" + drawing/shape/speed so they stay visible even
+  // when the code column is collapsed. The code column still exists when hidden
+  // (CSS collapses it) so CodeMirror keeps its state across show/hide.
   html.div([attr.class(app_class)], [
-    html.div([attr.class("code-col")], [
-      editor.view_panel(ToggleCode),
+    view_top_bar(model),
+    html.div([attr.class("workspace")], [
+      html.div([attr.class("code-col")], [
+        editor.view_panel(),
+      ]),
+      view_anim(model),
     ]),
-    view_anim(model),
+  ])
+}
+
+fn view_top_bar(model: Model) -> Element(Msg) {
+  let toggle = case model.code_open {
+    True ->
+      html.button(
+        [
+          attr.class("icon-btn"),
+          attr.attribute("title", "Hide code"),
+          event.on_click(ToggleCode),
+        ],
+        [html.text("⟨")],
+      )
+    False ->
+      html.button(
+        [
+          attr.class("icon-btn"),
+          attr.attribute("title", "Show code"),
+          event.on_click(ToggleCode),
+        ],
+        [html.text("⟩")],
+      )
+  }
+  html.div([attr.class("top-bar")], [
+    html.span([attr.class("code-title")], [html.text("draw code")]),
+    view_controls(model),
+    toggle,
   ])
 }
 
@@ -427,9 +459,7 @@ fn view_anim(model: Model) -> Element(Msg) {
     ]
   }
   html.div(area_attrs, [
-    view_reveal_code(model),
     view_notes_toolbar(model),
-    view_controls(model),
     html.div([attr.class("stage")], [
       html.canvas([attr.id("animation-canvas"), attr.class("canvas")]),
       view_notes_layer(model),
@@ -452,7 +482,7 @@ fn parse_speed_input(v: String) -> Result(Float, Nil) {
 }
 
 fn view_controls(model: Model) -> Element(Msg) {
-  html.div([attr.class("controls")], [
+  html.div([attr.class("controls header-controls")], [
     view_drawing_select(model),
     html.label([attr.class("control")], [
       html.span([attr.class("control-label")], [html.text("shape")]),
@@ -694,24 +724,6 @@ fn view_error(model: Model) -> Element(Msg) {
   case model.error {
     "" -> element.none()
     msg -> html.pre([attr.class("output")], [html.text(msg)])
-  }
-}
-
-// The button that brings the code column back, overlaid on the top-left of the
-// right pane. Nothing is rendered while the column is already showing (its own
-// header holds the button that hides it).
-fn view_reveal_code(model: Model) -> Element(Msg) {
-  case model.code_open {
-    True -> element.none()
-    False ->
-      html.button(
-        [
-          attr.class("icon-btn reveal-code"),
-          attr.attribute("title", "Show code"),
-          event.on_click(ToggleCode),
-        ],
-        [html.text("⟩")],
-      )
   }
 }
 
