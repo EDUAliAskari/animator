@@ -71,7 +71,16 @@ function publish() {
   if (!page.includes(built)) {
     console.error(`index.html no longer imports ${built}, so update it in public/index.html.`);
   }
-  writeFileSync("public/index.html", page.replace(built, "./app.mjs"));
+  // Cache-bust asset URLs so GitHub Pages / browsers don't keep a stale app.mjs
+  // (e.g. an old Phase-1 build that dumped Path text instead of drawing).
+  const bust = Date.now().toString(36);
+  writeFileSync(
+    "public/index.html",
+    page
+      .replace(built, `./app.mjs?v=${bust}`)
+      .replace("./animator.css", `./animator.css?v=${bust}`)
+      .replace('href="./animator.css"', `href="./animator.css?v=${bust}"`),
+  );
   copyFileSync("animator.css", "public/animator.css");
   console.log("Wrote index.html, animator.css, and app.mjs to the public folder.");
 }
