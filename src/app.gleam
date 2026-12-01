@@ -442,10 +442,13 @@ fn view_top_bar(model: Model) -> Element(Msg) {
         [html.text("⟩")],
       )
   }
+  // Left cluster: title + drawing/shape/speed. Notes stay top-right on the canvas.
   html.div([attr.class("top-bar")], [
-    html.span([attr.class("code-title")], [html.text("draw code")]),
-    view_controls(model),
-    toggle,
+    html.div([attr.class("top-bar-left")], [
+      html.span([attr.class("code-title")], [html.text("draw code")]),
+      view_controls(model),
+      toggle,
+    ]),
   ])
 }
 
