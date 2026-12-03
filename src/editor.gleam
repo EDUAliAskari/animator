@@ -7,7 +7,6 @@ import lustre/attribute as attr
 import lustre/effect.{type Effect}
 import lustre/element.{type Element}
 import lustre/element/html
-import lustre/event
 
 // ── CodeMirror FFI ──────────────────────────────────────────────────────────
 
@@ -26,21 +25,10 @@ pub fn mount(text: String, on_change: fn(String) -> msg) -> Effect(msg) {
 // ── View ──────────────────────────────────────────────────────────────────────
 
 /// The code panel that sits beside the drawing: the live editor and a reference
-/// of the built-in inputs and functions. The latest code that runs is rendered
-/// continuously, so there is no explicit apply step.
-pub fn view_panel(on_collapse: msg) -> Element(msg) {
+/// of the built-in inputs and functions. Title, drawing/shape/speed controls, and
+/// the collapse toggle live in app's top bar next to "draw code".
+pub fn view_panel() -> Element(msg) {
   html.div([attr.class("code-panel")], [
-    html.div([attr.class("code-header")], [
-      html.span([attr.class("code-title")], [html.text("draw code")]),
-      html.button(
-        [
-          attr.class("icon-btn"),
-          attr.attribute("title", "Hide code"),
-          event.on_click(on_collapse),
-        ],
-        [html.text("⟨")],
-      ),
-    ]),
     // The editor fills this wrapper.
     html.div([attr.class("code-editor-wrap")], [
       // CodeMirror mounts into this node (see mount). It is rendered as

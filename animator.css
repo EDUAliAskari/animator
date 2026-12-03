@@ -7,12 +7,55 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
 
 .app {
   display: flex;
+  flex-direction: column;
   width: 100vw;
   height: 100vh;
   background: #1a1a2e;
   color: #d4c5a0;
   font-family: system-ui, sans-serif;
   font-size: 14px;
+}
+
+/* Top row: left cluster near "draw code" (drawing + shape/speed). Notes stay
+   top-right on the canvas via .notes-toolbar. */
+.top-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 14px;
+  padding: 8px 14px;
+  background: #1a1a3e;
+  border-bottom: 1px solid #3a3a5e;
+  min-height: 48px;
+}
+.top-bar-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  min-width: 0;
+}
+.top-bar .code-title {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.top-bar .header-controls {
+  flex: 0 1 auto;
+  justify-content: flex-start;
+  padding: 6px 10px;
+  background: rgba(15, 15, 30, 0.65);
+  border: 1px solid #3a3a5e;
+  border-radius: 6px;
+}
+.top-bar-left > .icon-btn {
+  flex: 0 0 auto;
+}
+
+.workspace {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
 }
 
 /* Left column: the code editor. */
@@ -55,15 +98,6 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
   display: flex;
   flex-direction: column;
   overflow: hidden;
-}
-.code-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
-  background: #1a1a3e;
-  border-bottom: 1px solid #3a3a5e;
 }
 .code-title {
   color: #e8d8b0;
@@ -164,33 +198,21 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
   white-space: pre-wrap;
   word-break: break-word;
 }
-/* Leave room for the reveal button, which only overlays this pane while the
-   code column is hidden. */
-.app.code-hidden .output { padding-top: 48px; }
-
-/* Button that reveals the code column again when it is hidden. */
-.reveal-code {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  z-index: 10;
-}
-
-/* Shape + speed sliders overlaid on the animation pane. */
+/* Drawing select + shape/speed live in the top bar (not over the canvas). */
 .controls {
-  position: absolute;
-  bottom: 16px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 6;
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: 18px;
-  padding: 8px 14px;
-  background: rgba(15, 15, 30, 0.85);
-  border: 1px solid #3a3a5e;
-  border-radius: 6px;
+  align-items: center;
+  gap: 14px 18px;
+  min-width: 0;
+}
+.controls.header-controls {
+  position: static;
+  transform: none;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
 }
 .control {
   display: flex;
@@ -209,6 +231,114 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
   accent-color: #8a8aca;
   cursor: pointer;
 }
+
+/*
+ * Custom speed track: empty track + muted red negative half + explicit fill
+ * bar to the left of the thumb (--speed-pct). Input track is transparent.
+ */
+.speed-wrap {
+  position: relative;
+  display: inline-block;
+  width: 140px;
+  height: 18px;
+  vertical-align: middle;
+  --speed-pct: 75%;
+  --speed-fill: #8a8aca;
+  --speed-thumb-border: #6a6aaa;
+}
+.speed-wrap.speed-reverse {
+  --speed-fill: #c45c5c;
+  --speed-thumb-border: #e08888;
+}
+.speed-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 6px;
+  transform: translateY(-50%);
+  border-radius: 3px;
+  border: 1px solid #3a3a5e;
+  background: #2a2a4a;
+  z-index: 0;
+  pointer-events: none;
+}
+.speed-neg {
+  position: absolute;
+  left: 0;
+  width: 50%;
+  top: 50%;
+  height: 6px;
+  transform: translateY(-50%);
+  border-radius: 3px 0 0 3px;
+  background: rgba(180, 70, 70, 0.28);
+  z-index: 1;
+  pointer-events: none;
+}
+.speed-fill {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 6px;
+  width: var(--speed-pct);
+  max-width: 100%;
+  transform: translateY(-50%);
+  border-radius: 3px;
+  background: var(--speed-fill);
+  z-index: 2;
+  pointer-events: none;
+}
+.control input.speed-slider[type="range"] {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  z-index: 3;
+}
+.control input.speed-slider[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  background: transparent;
+  border: none;
+}
+.control input.speed-slider[type="range"]::-moz-range-track {
+  height: 6px;
+  background: transparent;
+  border: none;
+}
+.control input.speed-slider[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -4px;
+  border-radius: 50%;
+  border: 1px solid var(--speed-thumb-border);
+  background: var(--speed-fill);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+.control input.speed-slider[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid var(--speed-thumb-border);
+  background: var(--speed-fill);
+  cursor: pointer;
+}
+.cycle-control {
+  gap: 6px;
+}
+.cycle-control input[type="checkbox"] {
+  accent-color: #8a8aca;
+  cursor: pointer;
+}
 .drawing-select {
   min-width: 140px;
   max-width: 200px;
@@ -222,10 +352,115 @@ html, body { width: 100%; height: 100%; overflow: hidden; }
 }
 .drawing-select:hover { border-color: #6a6aaa; }
 
+/* Stage: centred square holding the drawing canvas and notes overlay. */
+.stage {
+  position: relative;
+  width: min(100cqw, 100cqh);
+  height: min(100cqw, 100cqh);
+  flex-shrink: 0;
+}
+
 /* A centred square that fits the (possibly non-square) animation area. Give your
    <canvas> this class, so that drawings aren't stretched. */
 .canvas {
-  width: min(100cqw, 100cqh);
-  height: min(100cqw, 100cqh);
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ── Journal notes layer (Phase 3 extension) ─────────────────────────────── */
+
+.notes-toolbar {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: rgba(15, 15, 30, 0.85);
+  border: 1px solid #3a3a5e;
+  border-radius: 6px;
+}
+.notes-toolbar-label {
+  color: #8a8aca;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: lowercase;
+  margin-right: 4px;
+}
+.notes-tool.active {
+  background: #4a4a8a;
+  border-color: #8a8aca;
+  color: #fff;
+}
+.notes-tool:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.notes-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.notes-layer.snap-on {
+  background-image:
+    linear-gradient(to right, rgba(138, 138, 202, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(138, 138, 202, 0.08) 1px, transparent 1px);
+  background-size: 4% 4%;
+}
+
+.note-box {
+  position: absolute;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 12%;
+  min-height: 10%;
+  background: rgba(26, 26, 50, 0.82);
+  border: 1px solid #5a5a9a;
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+.note-box.selected {
+  border-color: #c4b48a;
+  box-shadow: 0 0 0 1px #c4b48a, 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+.note-drag {
+  flex: 0 0 auto;
+  cursor: grab;
+  user-select: none;
+  text-align: center;
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: #8a8aca;
+  background: rgba(20, 20, 40, 0.9);
+  padding: 2px 0;
+  border-bottom: 1px solid #3a3a5e;
+}
+.note-box.selected .note-drag { color: #d4c5a0; }
+.canvas-area.dragging-note {
+  cursor: grabbing;
+  user-select: none;
+}
+.canvas-area.dragging-note .note-drag { cursor: grabbing; }
+
+.note-text {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  resize: none;
+  border: 0;
+  outline: none;
+  padding: 6px 8px;
+  background: transparent;
+  color: #e8d8b0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 13px;
+  line-height: 1.35;
 }
 

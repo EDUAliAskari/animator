@@ -24,5 +24,32 @@ export function storageSet(key, value) {
 // Ask the user to name a new drawing; "" (empty string) means they cancelled.
 export function promptDrawingName() {
   const name = window.prompt("Name for the new drawing:");
-  return name === null ? "" : name;
+  return name === null ? "" : name.trim();
+}
+
+// Nested folder path, e.g. "judo" or "class/week3". "" means cancelled/blank.
+export function promptFolderPath() {
+  const path = window.prompt(
+    'Folder path (nested ok, e.g. "judo" or "class/week3"):',
+  );
+  if (path === null) return "";
+  return path
+    .split("/")
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0)
+    .join("/");
+}
+
+export function newNoteId() {
+  return `note-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+// Map a viewport pointer into percentages of the canvas stage box.
+export function pointerPercent(clientX, clientY) {
+  const el = document.querySelector(".stage");
+  if (!el) return [0, 0];
+  const r = el.getBoundingClientRect();
+  const w = r.width || 1;
+  const h = r.height || 1;
+  return [((clientX - r.left) / w) * 100, ((clientY - r.top) / h) * 100];
 }
